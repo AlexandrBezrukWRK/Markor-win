@@ -7,6 +7,7 @@ import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class UnimplementedMarkorMvpController : MarkorMvpController {
@@ -63,21 +64,28 @@ class MvpFailingTests {
 
         val entries = controller.listEntries(notebook)
 
-        assertTrue(entries.contains("sample_note.md"))
-        assertTrue(entries.contains("quick_note.md"))
-        assertTrue(entries.contains("todo.txt"))
-        assertTrue(entries.contains("nested_folder"))
-        assertTrue(entries.contains("empty_folder"))
+        assertEquals(
+            listOf("empty_folder", "nested_folder", "quick_note.md", "sample_note.md", "todo.txt"),
+            entries
+        )
     }
 
     @Test
-    fun scenario_1_5_search_entries_by_name() {
+    fun scenario_1_2_empty_and_missing_folder() {
         val notebook = createTempNotebook()
         val controller: MarkorMvpController = LocalMarkorMvpController()
 
-        val found = controller.searchEntries(notebook, "quick")
+        assertEquals(emptyList(), controller.listEntries(notebook.resolve("empty_folder")))
+        assertEquals(emptyList(), controller.listEntries(notebook.resolve("does_not_exist")))
+    }
 
-        assertEquals(listOf("quick_note.md"), found)
+    @Test
+    fun scenario_1_5_search_entries_by_name_and_reset() {
+        val notebook = createTempNotebook()
+        val controller: MarkorMvpController = LocalMarkorMvpController()
+
+        assertEquals(listOf("quick_note.md"), controller.searchEntries(notebook, "QUICK"))
+        assertEquals(controller.listEntries(notebook), controller.searchEntries(notebook, "   "))
     }
 
     @Test
@@ -93,12 +101,13 @@ class MvpFailingTests {
         )
 
         assertEquals(quickNote, edited.path)
+        assertFalse(opened.hasUnsavedChanges)
         assertTrue(edited.hasUnsavedChanges)
         assertTrue(edited.currentText.contains("New line"))
     }
 
     @Test
-    fun scenario_2_5_save_file_and_reset_dirty_flag() {
+    fun scenario_2_5_save_file_and_error_handling() {
         val notebook = createTempNotebook()
         val controller: MarkorMvpController = LocalMarkorMvpController()
         val file = notebook.resolve("quick_note.md")
@@ -110,33 +119,51 @@ class MvpFailingTests {
             hasUnsavedChanges = true
         )
 
-        val result = controller.saveFile(docToSave)
+        val successResult = controller.saveFile(docToSave)
         val resetDoc = docToSave.copy(
             originalText = updatedContent,
             hasUnsavedChanges = false
         )
 
-        assertEquals(SaveResult.Success, result)
+        assertEquals(SaveResult.Success, successResult)
         assertEquals(updatedContent, Files.readString(file))
         assertFalse(resetDoc.hasUnsavedChanges)
+
+        // Saving directly over an existing directory path must return SaveResult.Error
+        val errorResult = controller.saveFile(
+            EditableDocument(
+                path = notebook.resolve("empty_folder"),
+                originalText = "",
+                currentText = "Cannot overwrite directory",
+                hasUnsavedChanges = true
+            )
+        )
+        assertIs<SaveResult.Error>(errorResult)
     }
 
     @Test
     fun scenario_3_1_render_preview_view_mode() {
         val controller: MarkorMvpController = LocalMarkorMvpController()
 
-        val preview = controller.renderPreview("# Heading\n\n**Bold text**")
+        val preview = controller.renderPreview("# Heading\n\n**Bold text** and *italic*")
 
         assertTrue(preview.contains("Heading"))
         assertTrue(preview.contains("Bold text"))
+        assertTrue(preview.contains("italic"))
     }
 
     @Test
-    fun scenario_4_2_toggle_todo_line() {
+    fun scenario_4_2_toggle_todo_line_roundtrip() {
         val controller: MarkorMvpController = LocalMarkorMvpController()
+        val activeTask = "(A) Task +MarkorWin @desktop"
 
-        val toggled = controller.toggleTodoLine("(A) Task +MarkorWin @desktop")
+        val completed = controller.toggleTodoLine(activeTask)
+        assertEquals("x (A) Task +MarkorWin @desktop", completed)
 
-        assertTrue(toggled.startsWith("x "))
+        val reopened = controller.toggleTodoLine(completed)
+        assertEquals(activeTask, reopened)
+
+        val reopenedDated = controller.toggleTodoLine("x 2026-12-05 Completed task +MarkorWin")
+        assertEquals("Completed task +MarkorWin", reopenedDated)
     }
 }
