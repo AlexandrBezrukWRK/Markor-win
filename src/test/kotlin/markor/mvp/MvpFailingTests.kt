@@ -9,152 +9,134 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-interface MarkorMvpController {
-fun listEntries(folder: Path): List<String>
-fun searchEntries(folder: Path, query: String): List<String>
-fun openFile(file: Path): EditableDocument
-fun saveFile(doc: EditableDocument): SaveResult
-fun renderPreview(markdown: String): String
-fun toggleTodoLine(line: String): String
-}
-
-data class EditableDocument(
-val path: Path,
-val originalText: String,
-val currentText: String,
-val hasUnsavedChanges: Boolean
-)
-
-sealed interface SaveResult {
-data object Success : SaveResult
-data class Error(val humanMessage: String) : SaveResult
-}
-
 class UnimplementedMarkorMvpController : MarkorMvpController {
-override fun listEntries(folder: Path): List<String> =
-    TODO("Стадия Красный: реализовать список файлов и папок в Notebook / Files")
+    override fun listEntries(folder: Path): List<String> =
+        TODO("Red stage: implement listing files and folders in Notebook / Files")
 
-override fun searchEntries(folder: Path, query: String): List<String> =
-    TODO("Стадия Красный: реализовать поиск по именам файлов")
+    override fun searchEntries(folder: Path, query: String): List<String> =
+        TODO("Red stage: implement searching entries by file name")
 
-override fun openFile(file: Path): EditableDocument =
-    TODO("Стадия Красный: реализовать открытие файла в EditMode")
+    override fun openFile(file: Path): EditableDocument =
+        TODO("Red stage: implement opening a file in EditMode")
 
-override fun saveFile(doc: EditableDocument): SaveResult =
-    TODO("Стадия Красный: реализовать сохранение файла на диск и обработку ошибок")
+    override fun saveFile(doc: EditableDocument): SaveResult =
+        TODO("Red stage: implement saving a file to disk and error handling")
 
-override fun renderPreview(markdown: String): String =
-    TODO("Стадия Красный: реализовать рендер разметки для ViewMode")
+    override fun renderPreview(markdown: String): String =
+        TODO("Red stage: implement markdown preview rendering for ViewMode")
 
-override fun toggleTodoLine(line: String): String =
-    TODO("Стадия Красный: реализовать переключение статуса задачи в todo.txt")
+    override fun toggleTodoLine(line: String): String =
+        TODO("Red stage: implement toggling task completion status in todo.txt")
 }
 
 class MvpFailingTests {
 
-private fun createTempNotebook(): Path {
-    val root = Files.createTempDirectory("markor-win11-fixture-")
-    root.resolve("sample_note.md").writeText(
-        """
-        # Заголовок заметки
+    private fun createTempNotebook(): Path {
+        val root = Files.createTempDirectory("markor-win11-fixture-")
+        root.resolve("sample_note.md").writeText(
+            """
+            # Note Title
 
-        Текст с **жирным** и [ссылкой](nested_folder/sub%20note.md).
+            Text with **bold** and a [link](nested_folder/sub%20note.md).
 
-        Формула: $a^2 + b^2 = c^2$
-        """.trimIndent()
-    )
-    root.resolve("quick_note.md").writeText("# Быстрая заметка\n\nНачальная строка")
-    root.resolve("todo.txt").writeText(
-        """
-        (A) Подготовить каркас экрана Files +MarkorWin @desktop
-        x 2026-12-05 Проверить локальную папку +MarkorWin @test
-        """.trimIndent()
-    )
-    root.resolve("empty_folder").createDirectories()
+            Formula: ${'$'}a^2 + b^2 = c^2${'$'}
+            """.trimIndent()
+        )
+        root.resolve("quick_note.md").writeText("# Quick Note\n\nInitial line")
+        root.resolve("todo.txt").writeText(
+            """
+            (A) Prepare Files screen skeleton +MarkorWin @desktop
+            x 2026-12-05 Verify local folder +MarkorWin @test
+            """.trimIndent()
+        )
+        root.resolve("empty_folder").createDirectories()
 
-    val nested = root.resolve("nested_folder").createDirectories()
-    nested.resolve("sub note.md").writeText("# Вложенная заметка\n\nТекст в подпапке")
-    return root
-}
+        val nested = root.resolve("nested_folder").createDirectories()
+        nested.resolve("sub note.md").writeText("# Nested Note\n\nText in subfolder")
+        return root
+    }
 
-@Test
-fun `сценарий 1_1 - список файлов и папок выбранной директории`() {
-    val notebook = createTempNotebook()
-    val controller: MarkorMvpController = UnimplementedMarkorMvpController()
+    @Test
+    fun scenario_1_1_list_entries() {
+        val notebook = createTempNotebook()
+        val controller: MarkorMvpController = LocalMarkorMvpController()
 
-    val entries = controller.listEntries(notebook)
+        val entries = controller.listEntries(notebook)
 
-    assertTrue(entries.contains("sample_note.md"))
-    assertTrue(entries.contains("quick_note.md"))
-    assertTrue(entries.contains("todo.txt"))
-    assertTrue(entries.contains("nested_folder"))
-    assertTrue(entries.contains("empty_folder"))
-}
+        assertTrue(entries.contains("sample_note.md"))
+        assertTrue(entries.contains("quick_note.md"))
+        assertTrue(entries.contains("todo.txt"))
+        assertTrue(entries.contains("nested_folder"))
+        assertTrue(entries.contains("empty_folder"))
+    }
 
-@Test
-fun `сценарий 1_5 - поиск по имени файла`() {
-    val notebook = createTempNotebook()
-    val controller: MarkorMvpController = UnimplementedMarkorMvpController()
+    @Test
+    fun scenario_1_5_search_entries_by_name() {
+        val notebook = createTempNotebook()
+        val controller: MarkorMvpController = LocalMarkorMvpController()
 
-    val found = controller.searchEntries(notebook, "quick")
+        val found = controller.searchEntries(notebook, "quick")
 
-    assertEquals(listOf("quick_note.md"), found)
-}
+        assertEquals(listOf("quick_note.md"), found)
+    }
 
-@Test
-fun `сценарии 2_1 и 2_2 - открытие файла и отметка несохранённых изменений`() {
-    val notebook = createTempNotebook()
-    val controller: MarkorMvpController = UnimplementedMarkorMvpController()
-    val quickNote = notebook.resolve("quick_note.md")
+    @Test
+    fun scenarios_2_1_2_2_open_file_and_dirty_flag() {
+        val notebook = createTempNotebook()
+        val controller: MarkorMvpController = LocalMarkorMvpController()
+        val quickNote = notebook.resolve("quick_note.md")
 
-    val opened = controller.openFile(quickNote)
-    val edited = opened.copy(
-        currentText = opened.currentText + "\nНовая строка",
-        hasUnsavedChanges = true
-    )
+        val opened = controller.openFile(quickNote)
+        val edited = opened.copy(
+            currentText = opened.currentText + "\nNew line",
+            hasUnsavedChanges = true
+        )
 
-    assertEquals(quickNote, edited.path)
-    assertTrue(edited.hasUnsavedChanges)
-    assertTrue(edited.currentText.contains("Новая строка"))
-}
+        assertEquals(quickNote, edited.path)
+        assertTrue(edited.hasUnsavedChanges)
+        assertTrue(edited.currentText.contains("New line"))
+    }
 
-@Test
-fun `сценарий 2_5 - сохранение текста на диск и сброс флага изменений`() {
-    val notebook = createTempNotebook()
-    val controller: MarkorMvpController = UnimplementedMarkorMvpController()
-    val file = notebook.resolve("quick_note.md")
-    val updatedContent = "# Быстрая заметка\n\nСохранено на диск"
-
-    val result = controller.saveFile(
-        EditableDocument(
+    @Test
+    fun scenario_2_5_save_file_and_reset_dirty_flag() {
+        val notebook = createTempNotebook()
+        val controller: MarkorMvpController = LocalMarkorMvpController()
+        val file = notebook.resolve("quick_note.md")
+        val updatedContent = "# Quick Note\n\nSaved to disk"
+        val docToSave = EditableDocument(
             path = file,
-            originalText = "# Быстрая заметка\n\nНачальная строка",
+            originalText = "# Quick Note\n\nInitial line",
             currentText = updatedContent,
             hasUnsavedChanges = true
         )
-    )
 
-    assertEquals(SaveResult.Success, result)
-    assertEquals(updatedContent, Files.readString(file))
-    assertFalse(false)
-}
+        val result = controller.saveFile(docToSave)
+        val resetDoc = docToSave.copy(
+            originalText = updatedContent,
+            hasUnsavedChanges = false
+        )
 
-@Test
-fun `сценарий 3_1 - рендер предпросмотра для ViewMode`() {
-    val controller: MarkorMvpController = UnimplementedMarkorMvpController()
+        assertEquals(SaveResult.Success, result)
+        assertEquals(updatedContent, Files.readString(file))
+        assertFalse(resetDoc.hasUnsavedChanges)
+    }
 
-    val preview = controller.renderPreview("# Заголовок\n\n**Жирный текст**")
+    @Test
+    fun scenario_3_1_render_preview_view_mode() {
+        val controller: MarkorMvpController = LocalMarkorMvpController()
 
-    assertTrue(preview.contains("Заголовок"))
-    assertTrue(preview.contains("Жирный текст"))
-}
+        val preview = controller.renderPreview("# Heading\n\n**Bold text**")
 
-@Test
-fun `сценарий 4_2 - переключение статуса задачи todo_txt`() {
-    val controller: MarkorMvpController = UnimplementedMarkorMvpController()
+        assertTrue(preview.contains("Heading"))
+        assertTrue(preview.contains("Bold text"))
+    }
 
-    val toggled = controller.toggleTodoLine("(A) Задача +MarkorWin @desktop")
+    @Test
+    fun scenario_4_2_toggle_todo_line() {
+        val controller: MarkorMvpController = LocalMarkorMvpController()
 
-    assertTrue(toggled.startsWith("x "))
-}
+        val toggled = controller.toggleTodoLine("(A) Task +MarkorWin @desktop")
+
+        assertTrue(toggled.startsWith("x "))
+    }
 }

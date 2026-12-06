@@ -13,3 +13,7 @@ testImplementation(kotlin("test"))
 tasks.test {
 useJUnitPlatform()
 }
+
+tasks.withType<Test> {
+    jvmArgs("-Dfile.encoding=UTF-8")
+}
